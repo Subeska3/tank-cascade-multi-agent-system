@@ -1,0 +1,6 @@
+#!/Users/subeskamohanras/Documents/MSC_in_AI/Sem5/Software/Assignment/wewanet/.venv/bin/python3.12
+import sys
+from spade.cli import cli
+if __name__ == '__main__':
+    sys.argv[0] = sys.argv[0].removesuffix('.exe')
+    sys.exit(cli())

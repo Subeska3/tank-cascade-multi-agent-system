@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WewaNet: tank cascade multi-agent system</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#EDF0EA;--surface:#F8FAF6;--raised:#FFFFFF;--ink:#1B2E29;--muted:#56695F;--line:#D3DACF;
+  --water:#2C78A0;--water-soft:#BFDCEB;--paddy:#5E8F2F;--paddy-soft:#D3E4BC;--sand:#DCCDA7;
+  --spill:#B87A0C;--alert:#B23A2A;--runb:#A0522D;
+  --t1:#1F5F87;--t2:#4A9BC4;--t3:#2E7D6B;--t4:#6A9B3C;--t5:#A68A2A;--t6:#8A4E7A;
+  --display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --body:"Public Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:light;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0E1A17;--surface:#15241F;--raised:#1A2C26;--ink:#E4ECE6;--muted:#97AAA0;--line:#2A3F36;
+  --water:#62AAD2;--water-soft:#1E4558;--paddy:#8DBF5A;--paddy-soft:#2C4321;--sand:#5C5137;
+  --spill:#E0A93A;--alert:#E46A5C;--runb:#E08A55;
+  --t1:#6FB3E0;--t2:#9AD0EE;--t3:#5DBFA6;--t4:#A3CC72;--t5:#D9BE5C;--t6:#C98BB8;
+  color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0E1A17;--surface:#15241F;--raised:#1A2C26;--ink:#E4ECE6;--muted:#97AAA0;--line:#2A3F36;
+  --water:#62AAD2;--water-soft:#1E4558;--paddy:#8DBF5A;--paddy-soft:#2C4321;--sand:#5C5137;
+  --spill:#E0A93A;--alert:#E46A5C;--runb:#E08A55;
+  --t1:#6FB3E0;--t2:#9AD0EE;--t3:#5DBFA6;--t4:#A3CC72;--t5:#D9BE5C;--t6:#C98BB8;
+  color-scheme:dark;}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);font-variant-numeric:tabular-nums}
+.wrap{max-width:1440px;margin:0 auto;padding:20px 20px 48px}
+h1,h2,h3{font-family:var(--display);margin:0;line-height:1.15}
+h1{font-size:clamp(28px,4vw,40px);letter-spacing:-.01em}
+h2{font-size:19px}
+h3{font-size:15px}
+p{margin:0}
+.muted{color:var(--muted)}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--water);outline-offset:2px}
+
+header.top{display:grid;grid-template-columns:1fr auto;gap:16px;align-items:end;padding-bottom:16px;border-bottom:1px solid var(--line)}
+header.top p{max-width:72ch;margin-top:6px}
+.clock{text-align:right}
+.clock .day{font-family:var(--display);font-size:clamp(34px,5vw,52px);font-weight:700;line-height:1}
+.clock .date{color:var(--muted)}
+
+.controls{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;padding:16px 0}
+.field{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}
+.field select,.field input[type=number]{background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:7px 9px;color:var(--ink);min-width:0}
+.field input[type=number]{width:84px}
+.btn{border:1px solid var(--line);background:var(--raised);border-radius:6px;padding:8px 14px;cursor:pointer;font-weight:600}
+.btn.primary{background:var(--water);border-color:var(--water);color:#fff}
+:root[data-theme="dark"] .btn.primary{color:#0E1A17}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn.primary{color:#0E1A17}}
+.btn:disabled{opacity:.45;cursor:default}
+.twin{display:flex;flex-wrap:wrap;gap:10px;align-items:end;padding:10px 12px;border:1px dashed var(--runb);border-radius:8px}
+.twin label.check{display:flex;gap:6px;align-items:center;font-weight:600;color:var(--ink);font-size:14px}
+.scen-note{background:var(--surface);border-left:3px solid var(--water);padding:10px 14px;border-radius:0 6px 6px 0;margin-bottom:16px;max-width:110ch}
+
+.layout{display:grid;grid-template-columns:290px minmax(0,1fr) 340px;gap:16px;align-items:start}
+@media (max-width:1180px){.layout{grid-template-columns:minmax(0,1fr) 320px}.factors{grid-column:1/-1;order:3}}
+@media (max-width:820px){.layout{grid-template-columns:minmax(0,1fr)}.msgs{order:2}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px}
+
+.factors h2{margin-bottom:4px}
+.factors>p{font-size:13px;margin-bottom:10px}
+details.grp{border-top:1px solid var(--line);padding:8px 0}
+details.grp summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between;align-items:center}
+details.grp summary::-webkit-details-marker{display:none}
+details.grp summary::after{content:"+";color:var(--muted);font-weight:400}
+details.grp[open] summary::after{content:"\2212"}
+.fct{padding:9px 0 4px}
+.fct .row{display:flex;justify-content:space-between;gap:8px;font-size:13.5px}
+.fct .row b{font-weight:600}
+.fct .val{color:var(--water);font-weight:600;white-space:nowrap}
+.fct input[type=range]{width:100%;accent-color:var(--water);margin:4px 0 0}
+.fct select{width:100%;margin-top:4px;background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:5px 7px}
+.fct .help{font-size:12px;color:var(--muted);line-height:1.4;margin-top:2px}
+.tag{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;margin-top:4px}
+.tag.comm{background:var(--water-soft);color:var(--ink)}
+.tag.coord{background:var(--paddy-soft);color:var(--ink)}
+.tag.neg{background:color-mix(in srgb,var(--spill) 25%,transparent);color:var(--ink)}
+.tag.env{background:var(--line);color:var(--ink)}
+.fct.changed .row b::after{content:" (changed)";color:var(--runb);font-weight:500}
+
+.maps{display:grid;grid-template-columns:1fr;gap:12px}
+.maps.two{grid-template-columns:1fr}
+@media (max-width:1180px){.maps.two{grid-template-columns:1fr}}
+.mapbox h3{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px}
+.mapbox h3 small{font-family:var(--body);font-weight:500;color:var(--muted);font-size:12.5px}
+.mapbox.b h3{color:var(--runb)}
+svg.map{width:100%;height:auto;display:block;background:color-mix(in srgb,var(--paddy-soft) 35%,var(--surface));border-radius:8px}
+.weather{display:flex;gap:16px;flex-wrap:wrap;font-size:13.5px;margin:8px 0}
+.weather .storm{color:var(--alert);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.legend i.box{height:10px;width:12px;border-radius:2px}
+.events{margin-top:10px;font-size:13px;max-height:132px;overflow:auto}
+.events div{padding:3px 0;border-top:1px solid var(--line)}
+.events .rb{color:var(--runb)}
+
+.msgs h2{margin-bottom:8px}
+.feat{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.feat div{border-radius:6px;padding:6px 8px;font-size:12px;line-height:1.3}
+.feat b{display:block;font-family:var(--display);font-size:18px}
+.feat .c1{background:var(--water-soft)}.feat .c2{background:var(--paddy-soft)}.feat .c3{background:color-mix(in srgb,var(--spill) 22%,transparent)}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+.chip{font-size:11.5px;border:1px solid var(--line);border-radius:999px;padding:2px 8px;background:var(--raised)}
+.msgtools{display:flex;gap:8px;margin-bottom:8px}
+.msgtools select{flex:1;background:var(--raised);border:1px solid var(--line);border-radius:6px;padding:5px 7px;min-width:0}
+.diverge{border:1px solid var(--runb);border-radius:8px;padding:9px 11px;font-size:13px;margin-bottom:10px;background:color-mix(in srgb,var(--runb) 8%,var(--surface))}
+.diverge b{color:var(--runb)}
+.diverge code{font-family:inherit;font-weight:600}
+.mlist{max-height:520px;overflow:auto;font-size:12.5px;border-top:1px solid var(--line)}
+.mlist .m{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:5px 0;border-bottom:1px solid var(--line)}
+.mlist .who{font-weight:600;overflow-wrap:anywhere}
+.mlist .perf{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:4px;align-self:start;background:var(--line)}
+.mlist .perf.p-CFP,.mlist .perf.p-PROPOSE{background:color-mix(in srgb,var(--spill) 30%,transparent)}
+.mlist .perf.p-ACCEPT-PROPOSAL{background:var(--paddy-soft)}
+.mlist .perf.p-REJECT-PROPOSAL,.mlist .perf.p-REFUSE,.mlist .perf.p-FAILURE{background:color-mix(in srgb,var(--alert) 25%,transparent)}
+.mlist .perf.p-INFORM{background:var(--water-soft)}
+.mlist .body{grid-column:1/-1;color:var(--muted);overflow-wrap:anywhere}
+
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi .v{font-family:var(--display);font-size:26px;font-weight:700;line-height:1.1}
+.kpi .l{font-size:12.5px;color:var(--muted)}
+.kpi .b{font-size:13px;color:var(--runb);font-weight:600;margin-top:3px}
+
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:900px){.charts{grid-template-columns:1fr}}
+.chart h2{margin-bottom:2px}
+.chart p{font-size:13px;margin-bottom:6px}
+.chart svg{width:100%;height:auto;display:block}
+.clegend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted);margin-top:4px}
+.clegend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:4px}
+
+.sweep{margin-top:16px}
+.sweep .head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:end;margin-bottom:8px}
+.sweep .head p{font-size:13px;max-width:80ch}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:600;color:var(--muted)}
+td.big{color:var(--alert);font-weight:700}
+.essentials{margin-top:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media (max-width:820px){.essentials{grid-template-columns:1fr}}
+.essentials div{padding:12px 14px;border-radius:10px;font-size:13.5px}
+.essentials h3{margin-bottom:4px}
+.essentials .c1{background:var(--water-soft)}.essentials .c2{background:var(--paddy-soft)}.essentials .c3{background:color-mix(in srgb,var(--spill) 22%,transparent)}
+@media (max-width:640px){header.top{grid-template-columns:1fr}.clock{text-align:left}.wrap{padding:14px 12px 40px}}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <div>
+    <h1>WewaNet</h1>
+    <p class="muted">A tank cascade in the dry zone, run as a SPADE multi-agent system: six tank agents, six farmer organisations, a weather agent, an irrigation officer and a clock. Water is the message, sluices direct it, and tanks negotiate which lower-stream tank receives their surplus.</p>
+  </div>
+  <div class="clock"><div class="day" id="dayNum">Day 0</div><div class="date" id="dayDate"></div></div>
+</header>
+
+<div class="controls">
+  <div class="field">Scenario<select id="scenario"></select></div>
+  <div class="field">Season<select id="season"><option value="maha">Maha (from October)</option><option value="yala">Yala (from April)</option></select></div>
+  <div class="field">Seed<input type="number" id="seed" min="1" max="9999"></div>
+  <div class="field">Days<input type="number" id="days" min="30" max="200"></div>
+  <button class="btn primary" id="runBtn">Run</button>
+  <button class="btn" id="stepBtn">Next day</button>
+  <button class="btn" id="resetBtn">Restart season</button>
+  <div class="field">Speed: <span id="speedLbl"></span><input type="range" id="speed" min="1" max="30" style="width:130px;accent-color:var(--water)"></div>
+  <div class="twin">
+    <label class="check"><input type="checkbox" id="twin"> Compare with a tiny change (butterfly test)</label>
+    <div class="field">Tiny change<select id="ptype">
+      <option value="lp">Storm slightly stronger (%)</option>
+      <option value="rain">Extra rain at head tank on one day (mm)</option>
+      <option value="inflow">Extra water into head tank on one day (% of storage)</option>
+      <option value="delay">One water message from Ihalagama a day late</option>
+      <option value="plant">Kumbuk farmers plant later (days)</option>
+    </select></div>
+    <div class="field" id="pdeltaF">Size<input type="number" id="pdelta" step="0.5"></div>
+    <div class="field" id="pdayF">On day<input type="number" id="pday" min="0" max="200"></div>
+  </div>
+</div>
+<p class="scen-note" id="scenNote"></p>
+
+<div class="layout">
+  <aside class="panel factors">
+    <h2>What affects the system</h2>
+    <p class="muted">Changing a factor restarts the season. Each one shows which essential feature it acts through.</p>
+    <div id="factorList"></div>
+  </aside>
+
+  <section class="panel">
+    <div class="weather" id="weather"></div>
+    <div class="maps" id="maps">
+      <div class="mapbox a"><h3><span id="titleA">Cascade</span><small id="subA"></small></h3><svg class="map" id="mapA" viewBox="0 0 640 470" role="img" aria-label="Tank cascade, run A"></svg></div>
+      <div class="mapbox b" id="boxB" hidden><h3><span id="titleB">Run B</span><small id="subB"></small></h3><svg class="map" id="mapB" viewBox="0 0 640 470" role="img" aria-label="Tank cascade, run B"></svg></div>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--water)"></i>Water released (negotiated)</span>
+      <span><i style="background:var(--spill)"></i>Spill over the spillway</span>
+      <span><i style="background:var(--alert);height:2px;border-top:2px dashed var(--alert);background:none"></i>Broken channel</span>
+      <span><i class="box" style="background:var(--paddy)"></i>Full cultivation</span>
+      <span><i class="box" style="background:linear-gradient(90deg,var(--paddy) 50%,var(--sand) 50%)"></i>Bethma (part)</span>
+      <span><i class="box" style="background:var(--sand)"></i>Fallow</span>
+      <span><i class="box" style="background:var(--spill)"></i>Crop short of water</span>
+      <span><i class="box" style="background:var(--water)"></i>Field flooded</span>
+    </div>
+    <div class="events" id="events"></div>
+  </section>
+
+  <aside class="panel msgs">
+    <h2>Messages between agents</h2>
+    <div class="feat" id="feat"></div>
+    <div class="chips" id="chips"></div>
+    <div class="diverge" id="diverge" hidden></div>
+    <div class="msgtools">
+      <select id="mfilter" aria-label="Filter messages">
+        <option value="all">All of today</option>
+        <option value="comm">Communication: water</option>
+        <option value="coord">Coordination: directing water</option>
+        <option value="neg">Negotiation: identifying lower-stream tanks</option>
+        <option value="div">Butterfly: where run A and run B split</option>
+      </select>
+      <select id="mrun" aria-label="Which run" hidden><option value="A">Run A</option><option value="B">Run B</option></select>
+    </div>
+    <div class="mlist" id="mlist"></div>
+  </aside>
+</div>
+
+<div class="kpis" id="kpis"></div>
+
+<div class="charts">
+  <section class="panel chart">
+    <h2>Tank storage through the season</h2>
+    <p class="muted" id="storageNote">Percent of each tank’s capacity.</p>
+    <div id="chartStorage"></div><div class="clegend" id="legStorage"></div>
+  </section>
+  <section class="panel chart">
+    <h2>Gap between the two runs</h2>
+    <p class="muted">Difference in storage between run A and run B, per tank. Flat at zero means identical runs; a gap that grows downstream is the butterfly effect.</p>
+    <div id="chartGap"></div><div class="clegend" id="legGap"></div>
+  </section>
+</div>
+
+<section class="panel sweep">
+  <div class="head">
+    <div>
+      <h2>Sensitivity sweep</h2>
+      <p class="muted">Runs the whole season many times in SPADE with the same seed, each with a slightly different tiny change, and compares every run with the baseline. Unpredictable jumps in the outcome are the signature of the butterfly effect. Takes a few seconds per season.</p>
+    </div>
+    <button class="btn" id="sweepBtn">Run sweep</button>
+  </div>
+  <div class="tbl" id="sweepOut"><p class="muted">Choose a tiny change above, then run the sweep.</p></div>
+</section>
+
+<section class="essentials">
+  <div class="c1"><h3>Communication: water</h3><p>Rain, releases and spills travel between tanks as messages. A change at the head tank reaches the others only through this water.</p></div>
+  <div class="c2"><h3>Coordination: directing water</h3><p>The officer’s kanna meetings, rationing and pre-release before a storm decide when and how much water moves, upstream first.</p></div>
+  <div class="c3"><h3>Negotiation: identifying lower-stream tanks</h3><p>A tank with surplus sends a call for proposals to the tanks below it, and the best proposal wins the water. Small differences flip the winner.</p></div>
+</section>
+</div>
+
+<script>
+(function(){
+const $=s=>document.querySelector(s);
+const ORDER=['T1','T2','T3','T4','T5','T6'];
+const SHORT={T1:'Ihalagama',T2:'Kumbuk',T3:'Maha',T4:'Medagama',T5:'Kuda',T6:'Pahalagama'};
+const POS={T1:[320,70],T2:[165,185],T3:[470,185],T4:[250,310],T5:[515,310],T6:[365,410],RIVER:[600,448]};
+const FEAT={comm:'Communication: water',coord:'Coordination: directing water',neg:'Negotiation: lower-stream tanks',env:'Environment'};
+const PROTO_FEAT={'water-flow':'comm','spill':'comm','rainfall':'comm','forecast':'comm','outlook':'comm','surplus':'neg'};
+let META=null,DEFAULTS=null,SCEN=[],GROUPS=[];
+let factors={};
+let st={seed:11,twin:false,pert:{type:'lp',delta:2,day:42},scen:'E1',playing:false,speed:8,A:null,B:null,div:null,filter:'all',mrun:'A',busy:false};
+
+async function api(path,body){
+  const r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok)throw new Error(path+' returned '+r.status);
+  return r.json();
+}
+function buildGroups(){
+  const tankOpts=[['none','None']].concat(ORDER.map(id=>[id,SHORT[id]+' Wewa']));
+  const linkOpts=[['none','None']].concat(META.links.map(l=>{const [a,b]=l.split('>');return [l,SHORT[a]+' to '+SHORT[b]];}));
+  GROUPS=[
+   ['Weather and nature',[
+    {k:'rainPct',l:'Seasonal rainfall',t:'range',min:40,max:140,step:5,u:'% of normal',f:'comm',h:'Less rain means less water passed from tank to tank all the way down.'},
+    {k:'onsetDelay',l:'Monsoon onset delay',t:'range',min:0,max:30,step:1,u:'days',f:'comm',h:'A late monsoon leaves tanks low at the kanna meeting.'},
+    {k:'lpDepth',l:'Low-pressure storm strength',t:'range',min:0,max:100,step:1,u:'%',f:'comm',h:'Low pressure → rain → flood. Zero turns the storm off.'},
+    {k:'lpDay',l:'Storm arrives on day',t:'range',min:10,max:120,step:1,u:'',f:'comm',h:'The officer gets a forecast two days earlier.'},
+    {k:'extreme',l:'Rain intensity (climate extremes)',t:'range',min:1,max:1.6,step:0.05,u:'×',f:'comm',h:'Same total rain, but in fewer, heavier bursts.'},
+    {k:'evap',l:'Evaporation',t:'range',min:3,max:10,step:0.5,u:'mm/day',f:'env',h:'Dry-zone heat and wind take water off every tank surface.'},
+    {k:'seepage',l:'Seepage through bed and bund',t:'range',min:0,max:1,step:0.05,u:'%/day',f:'env',h:'Water lost into groundwater each day.'},
+    {k:'forest',l:'Catchment forest cover',t:'range',min:10,max:90,step:5,u:'%',f:'comm',h:'Less forest means faster runoff into the tanks.'}]],
+   ['Tanks, sluices and channels',[
+    {k:'silt',l:'Siltation',t:'range',min:0,max:50,step:1,u:'% capacity lost',f:'env',h:'Silted tanks hold less and spill sooner.'},
+    {k:'stuckSluice',l:'Sluice stuck shut at',t:'select',o:tankOpts,f:'coord',h:'That tank cannot release or irrigate; only spill passes.'},
+    {k:'brokenLink',l:'Broken channel',t:'select',o:linkOpts,f:'neg',h:'The lower-stream tank cannot be reached; negotiation must find another.'},
+    {k:'bund',l:'Bund strength',t:'select',o:[['weak','Weak'],['normal','Normal'],['strong','Strong']],f:'env',h:'A weak bund breaches at a smaller overflow.'},
+    {k:'feed',l:'Feeder canal into head tank',t:'range',min:0,max:20,step:1,u:'’000 m³/day',f:'comm',h:'Water diverted in from a larger scheme.'}]],
+   ['Farmers',[
+    {k:'paddyShare',l:'Land under paddy',t:'range',min:0,max:100,step:5,u:'%',f:'coord',h:'The rest is other field crops, which need far less water.'},
+    {k:'variety',l:'Paddy variety',t:'select',o:[['4','4-month (105 days)'],['3','3-month (90 days)']],f:'coord',h:'Shorter varieties need water for fewer days.'},
+    {k:'plantDelayTank',l:'Late planting at',t:'select',o:tankOpts,f:'coord',h:'Shifts that tank’s water demand later into the season.'},
+    {k:'plantDelayDays',l:'Planting delay',t:'range',min:0,max:21,step:1,u:'days',f:'coord',h:''},
+    {k:'coop',l:'Farmers following the rotation',t:'range',min:0,max:100,step:5,u:'%',f:'coord',h:'The rest ask for 30% extra water out of turn.'},
+    {k:'tapTank',l:'Illegal tapping below',t:'select',o:tankOpts,f:'comm',h:'A quarter of the water leaving that tank never arrives downstream.'}]],
+   ['Officers and rules',[
+    {k:'negotiation',l:'Tanks negotiate their surplus',t:'check',f:'neg',h:'Off: surplus always goes down the first channel, no call for proposals.'},
+    {k:'coordination',l:'Officer coordinates the cascade',t:'check',f:'coord',h:'Off: no pre-release before storms, no rationing, upstream not handled first.'},
+    {k:'allocRule',l:'How a tank picks a lower-stream tank',t:'select',o:[['equity','Neediest tank first'],['head','Fixed order']],f:'neg',h:''},
+    {k:'commDelay',l:'Information delay',t:'range',min:0,max:5,step:1,u:'days',f:'comm',h:'Agents act on tank levels and forecasts that are this many days old.'}]],
+   ['Prices and inputs',[
+    {k:'diesel',l:'Diesel price',t:'range',min:200,max:800,step:25,u:'Rs/litre',f:'coord',h:'Higher fuel cost makes farmers cultivate less land.'},
+    {k:'paddyPrice',l:'Paddy price',t:'range',min:60,max:160,step:5,u:'Rs/kg',f:'coord',h:'A good price encourages full cultivation.'},
+    {k:'fert',l:'Fertiliser availability',t:'range',min:0,max:100,step:5,u:'%',f:'coord',h:'Scarce fertiliser means less land is worth planting.'}]],
+   ['Wildlife and pests',[
+    {k:'elephants',l:'Elephant incursions',t:'range',min:0,max:8,step:1,u:'per season',f:'env',h:'Raid a paddy tract or damage a bund for twelve days.'},
+    {k:'pest',l:'Pest outbreak chance',t:'range',min:0,max:60,step:5,u:'% per tract',f:'env',h:'An outbreak costs 30% of that tract’s yield.'}]]
+  ];
+}
+
+// ---------- factor panel ----------
+function fmt(v,step){return step&&step<1?Number(v).toFixed(step<0.1?2:1):String(v);}
+function buildFactors(){
+  const host=$('#factorList');host.innerHTML='';
+  GROUPS.forEach(([g,list],gi)=>{
+    const d=document.createElement('details');d.className='grp';if(gi===0)d.open=true;
+    d.innerHTML='<summary>'+g+'</summary>';
+    list.forEach(def=>{
+      const w=document.createElement('div');w.className='fct';
+      let ctl='';
+      if(def.t==='range')ctl='<input type="range" id="f-'+def.k+'" min="'+def.min+'" max="'+def.max+'" step="'+def.step+'" aria-label="'+def.l+'">';
+      else if(def.t==='select')ctl='<select id="f-'+def.k+'" aria-label="'+def.l+'">'+def.o.map(o=>'<option value="'+o[0]+'">'+o[1]+'</option>').join('')+'</select>';
+      const head=def.t==='check'?'<label class="row"><b>'+def.l+'</b><input type="checkbox" id="f-'+def.k+'"></label>':'<div class="row"><b>'+def.l+'</b><span class="val" id="v-'+def.k+'"></span></div>';
+      w.innerHTML=head+ctl+(def.h?'<div class="help">'+def.h+'</div>':'')+'<span class="tag '+def.f+'">'+FEAT[def.f]+'</span>';
+      d.appendChild(w);
+    });
+    host.appendChild(d);
+  });
+  GROUPS.forEach(([,list])=>list.forEach(def=>{
+    const el=$('#f-'+def.k);
+    el.addEventListener(def.t==='range'?'input':'change',()=>{
+      factors[def.k]=def.t==='check'?el.checked:def.t==='range'?Number(el.value):el.value;syncFactorUI();
+      clearTimeout(el._t);el._t=setTimeout(()=>{markCustom();restart();},def.t==='range'?400:0);
+    });
+  }));
+}
+function syncFactorUI(){
+  GROUPS.forEach(([,list])=>list.forEach(def=>{
+    const el=$('#f-'+def.k),v=factors[def.k];
+    if(def.t==='check')el.checked=!!v;else el.value=v;
+    const vl=$('#v-'+def.k);if(vl)vl.textContent=def.t==='range'?fmt(v,def.step)+(def.u?' '+def.u:''):'';
+    el.closest('.fct').classList.toggle('changed',v!==DEFAULTS[def.k]);
+  }));
+  $('#season').value=factors.season;$('#days').value=factors.days;
+}
+function markCustom(){if(st.scen!=='custom'){st.scen='custom';$('#scenario').value='custom';$('#scenNote').textContent='Custom settings. Run the season, or tick the butterfly test to compare with a tiny change.';}}
+
+// ---------- controls ----------
+function buildControls(){
+  const sel=$('#scenario');
+  sel.innerHTML=SCEN.map(s=>'<option value="'+s.id+'">'+s.n+'</option>').join('')+'<option value="custom">Custom</option>';
+  sel.addEventListener('change',()=>applyScenario(sel.value));
+  $('#seed').addEventListener('change',()=>{st.seed=Math.max(1,parseInt($('#seed').value)||1);restart();});
+  $('#days').addEventListener('change',()=>{factors.days=Math.min(200,Math.max(30,parseInt($('#days').value)||140));markCustom();restart();});
+  $('#season').addEventListener('change',()=>{factors.season=$('#season').value;markCustom();restart();});
+  $('#runBtn').addEventListener('click',()=>{if(st.A&&st.A.done){restart().then(()=>control('play'));}else control(st.playing?'pause':'play');});
+  $('#stepBtn').addEventListener('click',()=>control('step'));
+  $('#resetBtn').addEventListener('click',restart);
+  $('#speed').addEventListener('input',()=>{st.speed=Number($('#speed').value);$('#speedLbl').textContent=st.speed+' days/s';api('/api/control',{speed:st.speed});});
+  $('#twin').addEventListener('change',()=>{st.twin=$('#twin').checked;restart();});
+  $('#ptype').addEventListener('change',()=>{st.pert.type=$('#ptype').value;const dflt={lp:2,rain:1,inflow:1,delay:0,plant:1};st.pert.delta=dflt[st.pert.type];syncPert();if(st.twin)restart();});
+  $('#pdelta').addEventListener('change',()=>{st.pert.delta=Number($('#pdelta').value)||0;if(st.twin)restart();});
+  $('#pday').addEventListener('change',()=>{st.pert.day=Number($('#pday').value)||0;if(st.twin)restart();});
+  $('#mfilter').addEventListener('change',()=>{st.filter=$('#mfilter').value;renderMsgs();});
+  $('#mrun').addEventListener('change',()=>{st.mrun=$('#mrun').value;renderMsgs();});
+  $('#sweepBtn').addEventListener('click',runSweep);
+  window.addEventListener('resize',()=>{clearTimeout(window._rz);window._rz=setTimeout(renderCharts,150);});
+}
+function syncPert(){
+  $('#ptype').value=st.pert.type;$('#pdelta').value=st.pert.delta;$('#pday').value=st.pert.day;
+  $('#pdeltaF').hidden=st.pert.type==='delay';
+  $('#pdayF').hidden=!(st.pert.type==='rain'||st.pert.type==='inflow'||st.pert.type==='delay');
+  $('#twin').checked=st.twin;
+}
+function applyScenario(id){
+  if(id==='custom')return;
+  const s=SCEN.find(x=>x.id===id);st.scen=id;
+  factors=Object.assign({},DEFAULTS,s.f);
+  st.twin=!!s.twin;if(s.pert)st.pert=Object.assign({day:factors.lpDay},s.pert);
+  $('#scenNote').textContent=s.note;
+  syncFactorUI();syncPert();restart();
+}
+function pertLabel(){
+  const p=st.pert;
+  if(p.type==='lp')return 'storm '+(p.delta>0?'+':'')+p.delta+'% stronger';
+  if(p.type==='rain')return '+'+p.delta+' mm rain at Ihalagama on day '+p.day;
+  if(p.type==='inflow')return '+'+p.delta+'% water into Ihalagama on day '+p.day;
+  if(p.type==='delay')return 'one Ihalagama water message late on day '+p.day;
+  return 'Kumbuk plants '+p.delta+' day'+(p.delta===1?'':'s')+' later';
+}
+
+// ---------- talking to the agents ----------
+let restartSeq=0;
+async function restart(){
+  const my=++restartSeq;st.busy=true;$('#runBtn').disabled=true;$('#stepBtn').disabled=true;
+  $('#weather').innerHTML='<span class="muted">Starting the agents…</span>';
+  try{
+    const s=await api('/api/start',{factors,seed:st.seed,twin:st.twin,pert:st.pert,speed:st.speed});
+    if(my!==restartSeq)return;
+    applyState(s);
+  }catch(e){$('#weather').innerHTML='<span class="storm">Could not reach the agents. Check that run.py is still running, then press Restart season.</span>';}
+  finally{if(my===restartSeq){st.busy=false;$('#runBtn').disabled=false;$('#stepBtn').disabled=false;}}
+}
+async function control(action){try{await api('/api/control',{action,speed:st.speed});st.playing=action==='play';updateRunBtn();}catch(e){}}
+function updateRunBtn(){$('#runBtn').textContent=st.A&&st.A.done?'Run again':st.playing?'Pause':'Run';}
+async function poll(){
+  if(!st.busy){try{applyState(await api('/api/state'));}catch(e){}}
+  setTimeout(poll,document.hidden?1000:250);
+}
+let lastKey='';
+function applyState(s){
+  if(!s||!s.ready)return;
+  st.A=s.A;st.B=s.B;st.div=s.divergence;st.playing=s.playing;
+  const key=st.A.sigLen+'|'+(st.B?st.B.sigLen:0)+'|'+st.playing;
+  updateRunBtn();
+  if(key===lastKey)return;lastKey=key;
+  render();
+}
+
+// ---------- rendering ----------
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function dateOf(day){const start=factors.season==='maha'?new Date(2026,9,1):new Date(2026,3,15);const d=new Date(start.getTime()+day*86400000);return d.getDate()+' '+MONTHS[d.getMonth()];}
+function render(){
+  if(!st.A)return;
+  const A=st.A,d=A.day,F=A.F;
+  $('#boxB').hidden=!st.B;$('#maps').classList.toggle('two',!!st.B);$('#mrun').hidden=!st.B;if(!st.B)st.mrun='A';$('#mrun').value=st.mrun;
+  $('#titleA').textContent=st.B?'Run A: baseline':'Cascade';$('#titleB').textContent='Run B: '+pertLabel();
+  $('#subA').textContent='seed '+st.seed;$('#subB').textContent='seed '+st.seed;
+  $('#dayNum').textContent='Day '+d;$('#dayDate').textContent=dateOf(d)+(F.season==='maha'?', Maha season':', Yala season');
+  const rain=A.lastRain;let w='';
+  if(rain)w+='<span>Rain today: Ihalagama '+rain.T1.toFixed(0)+' mm, lower tanks up to '+Math.max(...ORDER.slice(1).map(id=>rain[id])).toFixed(0)+' mm</span>';
+  else w+='<span class="muted">The agents are ready. Press Run to start the season.</span>';
+  if(A.lpActive)w+='<span class="storm">Low-pressure system over the cascade</span>';
+  else if(F.lpDepth>0&&d<F.lpDay)w+='<span class="muted">Low pressure expected around '+dateOf(F.lpDay)+'</span>';
+  $('#weather').innerHTML=w;
+  drawMap($('#mapA'),A);if(st.B)drawMap($('#mapB'),st.B);
+  renderEvents();renderMsgs();renderKpis();renderCharts();
+}
+function tankR(t){return 15+Math.sqrt(t.cap)*0.75;}
+function edgePts(a,b,ra,rb){const [x1,y1]=POS[a],[x2,y2]=POS[b];const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy);return [x1+dx/L*ra,y1+dy/L*ra,x2-dx/L*rb,y2-dy/L*rb];}
+function drawMap(svg,S){
+  const T=S.tanks;let h='<defs>';
+  ['w','s'].forEach(k=>{h+='<marker id="ar'+k+svg.id+'" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="var(--'+(k==='w'?'water':'spill')+')"/></marker>';});
+  ORDER.forEach(id=>{const [x,y]=POS[id];h+='<clipPath id="c'+svg.id+id+'"><circle cx="'+x+'" cy="'+y+'" r="'+(tankR(T[id])-2)+'"/></clipPath>';});
+  h+='</defs>';
+  h+='<path d="M560,470 C585,440 610,445 640,420" stroke="var(--water-soft)" stroke-width="16" fill="none" stroke-linecap="round"/><text x="600" y="412" font-size="11" fill="var(--muted)" text-anchor="middle">Ela (river)</text>';
+  ORDER.forEach(id=>{const t=T[id];t.down.forEach(x=>{
+    const rb=x==='RIVER'?6:tankR(T[x]);const [x1,y1,x2,y2]=edgePts(id,x,tankR(t)+2,rb+4);
+    const broken=S.F.brokenLink===id+'>'+x;
+    const flow=t.flowOut[x]||0;const spill=t.spillTo===x?t.spillOut:0;
+    if(broken){h+='<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="var(--alert)" stroke-width="2.5" stroke-dasharray="6 5"/><text x="'+((x1+x2)/2+6)+'" y="'+((y1+y2)/2)+'" font-size="11" fill="var(--alert)" font-weight="600">broken</text>';return;}
+    h+='<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="var(--line)" stroke-width="3"/>';
+    if(spill>0.5)h+='<line x1="'+(x1+3)+'" y1="'+y1+'" x2="'+(x2+3)+'" y2="'+y2+'" stroke="var(--spill)" stroke-width="'+Math.min(12,2+spill/6)+'" marker-end="url(#ars'+svg.id+')" opacity=".9"/>';
+    if(flow-spill>0.5)h+='<line x1="'+(x1-2)+'" y1="'+y1+'" x2="'+(x2-2)+'" y2="'+y2+'" stroke="var(--water)" stroke-width="'+Math.min(12,2+(flow-spill)/5)+'" marker-end="url(#arw'+svg.id+')"/>';
+  });});
+  ORDER.forEach(id=>{const t=T[id],o=t.org,[x,y]=POS[id],r=tankR(t);
+    const lvl=Math.max(0,Math.min(1.05,t.storage/t.cap));
+    const stroke=t.breached||t.surcharge?'var(--alert)':'var(--ink)';
+    h+='<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="var(--raised)"/>';
+    h+='<rect clip-path="url(#c'+svg.id+id+')" x="'+(x-r)+'" y="'+(y+r-2*r*Math.min(1,lvl))+'" width="'+(2*r)+'" height="'+(2*r)+'" fill="var(--water)" opacity=".85"/>';
+    h+='<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="none" stroke="'+stroke+'" stroke-width="'+(t.surcharge||t.breached?3:1.5)+'"'+(t.breached?' stroke-dasharray="7 4"':'')+'/>';
+    h+='<text x="'+x+'" y="'+(y+5)+'" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)" style="paint-order:stroke" stroke="var(--raised)" stroke-width="3">'+Math.round(t.storage/t.cap*100)+'%</text>';
+    h+='<text x="'+x+'" y="'+(y+r+15)+'" text-anchor="middle" font-size="12" fill="var(--ink)" font-weight="600">'+SHORT[id]+' Wewa'+(t.breached?' (breached)':'')+'</text>';
+    const fx=x+r+8,fy=y-16,fw=56,fh=26;
+    h+='<rect x="'+fx+'" y="'+fy+'" width="'+fw+'" height="'+fh+'" rx="3" fill="var(--surface)" stroke="var(--line)"/>';
+    if(o.frac===null){h+='<text x="'+(fx+fw/2)+'" y="'+(fy+17)+'" text-anchor="middle" font-size="10" fill="var(--muted)">kanna day '+o.kannaDay+'</text>';}
+    else{
+      const short=o.lastRatio!==null&&o.lastRatio<0.6&&o.start!==null&&S.day>o.start;
+      const grow=o.failed?'var(--alert)':short?'var(--spill)':'var(--paddy)';
+      if(o.frac>0)h+='<rect x="'+fx+'" y="'+fy+'" width="'+(fw*o.frac)+'" height="'+fh+'" rx="3" fill="'+grow+'"'+(o.failed?' opacity=".55"':'')+'/>';
+      if(o.frac<1)h+='<rect x="'+(fx+fw*o.frac)+'" y="'+fy+'" width="'+(fw*(1-o.frac))+'" height="'+fh+'" rx="3" fill="var(--sand)"/>';
+      if(t.surcharge)h+='<rect x="'+fx+'" y="'+fy+'" width="'+fw+'" height="'+fh+'" rx="3" fill="var(--water)" opacity=".7"/>';
+      if(o.failed)h+='<path d="M'+fx+','+fy+'L'+(fx+fw)+','+(fy+fh)+'M'+(fx+fw)+','+fy+'L'+fx+','+(fy+fh)+'" stroke="var(--alert)" stroke-width="2"/>';
+      const lab=o.harvest!==null?Math.round(o.harvest)+' t':o.decision;
+      h+='<text x="'+(fx+fw/2)+'" y="'+(fy+fh+12)+'" text-anchor="middle" font-size="10.5" fill="var(--muted)">'+o.id+', '+lab+'</text>';
+    }
+  });
+  svg.innerHTML=h;
+}
+function renderEvents(){
+  const ev=st.A.events.map(e=>({...e,run:'A'})).concat(st.B?st.B.events.map(e=>({...e,run:'B'})):[]).sort((a,b)=>b.day-a.day).slice(0,12);
+  $('#events').innerHTML=ev.length?ev.map(e=>'<div'+(e.run==='B'?' class="rb"':'')+'>Day '+e.day+(st.B?' (run '+e.run+')':'')+': '+e.text+'</div>').join(''):'<div class="muted">Incidents, crop failures and bund breaches appear here.</div>';
+}
+const featOf=m=>PROTO_FEAT[m.proto]||'coord';
+const bodyText=b=>typeof b==='object'&&b!==null?JSON.stringify(b):String(b);
+function renderMsgs(){
+  const S=st.mrun==='B'&&st.B?st.B:st.A,c=S.features;
+  $('#feat').innerHTML='<div class="c1"><b>'+c.comm.toLocaleString()+'</b>Communication</div><div class="c2"><b>'+c.coord.toLocaleString()+'</b>Coordination</div><div class="c3"><b>'+c.neg.toLocaleString()+'</b>Negotiation</div>';
+  $('#chips').innerHTML=Object.entries(S.counts).sort((a,b)=>b[1]-a[1]).map(([k,v])=>'<span class="chip">'+k+' '+v.toLocaleString()+'</span>').join('');
+  const dv=$('#diverge');
+  if(st.B&&st.div){dv.hidden=false;
+    if(st.div.index<0)dv.innerHTML='<b>No divergence yet.</b> Every message in run B has matched run A so far ('+(st.div.checked||0).toLocaleString()+' messages).';
+    else{const f=m=>'<code>'+m.frm+' → '+m.to+' '+m.perf+'</code> '+m.proto+' '+m.body;
+      dv.innerHTML='<b>First divergence: day '+st.div.a.day+', message '+(st.div.index+1).toLocaleString()+'</b><br>Run A: '+f(st.div.a)+'<br>Run B: '+f(st.div.b);}
+  } else dv.hidden=true;
+    if(st.filter==='div'){
+    const ctx=st.div&&st.div.context;
+    if(!st.B){$('#mlist').innerHTML='<p class="muted" style="padding:8px 0">Tick “Compare with a tiny change” to compare two runs.</p>';return;}
+    if(!ctx){$('#mlist').innerHTML='<p class="muted" style="padding:8px 0">No divergence yet: every message in run B still matches run A.</p>';return;}
+    const row=(m,lab,diff)=>'<div class="m"'+(diff?' style="background:color-mix(in srgb,var(--runb) 14%,transparent)"':'')+'><span class="who">'+lab+', day '+m.day+': '+m.frm+' → '+m.to+'</span><span class="perf p-'+m.perf+'">'+m.perf+'</span><span class="body">'+m.proto+': '+bodyText(m.body)+'</span></div>';
+    $('#mlist').innerHTML=ctx.map(c=>{const same=JSON.stringify(c.a)===JSON.stringify(c.b);return '<div style="padding:6px 0 0;font-size:11.5px;color:var(--muted)">Message '+c.n.toLocaleString()+(same?' (same in both runs)':' (different)')+'</div>'+(same?row(c.a,'A and B',false):row(c.a,'Run A',false)+row(c.b,'Run B',true));}).join('');
+    return;
+  }
+  let list=S.messages;if(st.filter==='neg')list=S.recentNeg||[];else if(st.filter!=='all')list=list.filter(m=>featOf(m)===st.filter);
+  list=list.slice(-90).reverse();
+  $('#mlist').innerHTML=list.length?list.map(m=>'<div class="m"><span class="who">'+(st.filter==='neg'?'Day '+m.day+': ':'')+m.frm+' → '+m.to+'</span><span class="perf p-'+m.perf+'">'+m.perf+'</span><span class="body">'+m.proto+': '+bodyText(m.body)+'</span></div>').join(''):'<p class="muted" style="padding:8px 0">No messages of this kind today.</p>';
+}
+function renderKpis(){
+  const a=st.A.summary,b=st.B?st.B.summary:null;
+  const harvested=st.A.done||ORDER.some(id=>st.A.tanks[id].org.harvest!==null);
+  const items=[['harvest','Paddy harvest (t)',0],['ha','Area cultivated (ha)',0],['floodDays','Flood days',0],['breaches','Bund breaches',0],['failures','Crop failures',0],['equity','Tail vs head yield',2],['messages','Agent messages',0]];
+  $('#kpis').innerHTML=items.map(([k,l,dp])=>{
+    if((k==='harvest'||k==='equity')&&!harvested)return '<div class="kpi"><div class="v muted">Pending</div><div class="l">'+l+', counted at harvest</div></div>';
+    const v=a[k];let bl='';
+    if(b){const dlt=b[k]-v;bl='<div class="b">Run B: '+(dp?b[k].toFixed(dp):Math.round(b[k]).toLocaleString())+' ('+(dlt>=0?'+':'')+(dp?dlt.toFixed(dp):Math.round(dlt).toLocaleString())+')</div>';}
+    return '<div class="kpi"><div class="v">'+(dp?v.toFixed(dp):Math.round(v).toLocaleString())+'</div><div class="l">'+l+'</div>'+bl+'</div>';}).join('');
+}
+function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim();}
+function lineChart(host,series,ymax,ylab){
+  const F=st.A.F,W=Math.max(300,host.clientWidth||600),H=230,L=40,R=10,Tp=10,B=28,days=F.days;
+  const X=d=>L+(W-L-R)*d/days,Y=v=>Tp+(H-Tp-B)*(1-Math.min(v,ymax)/ymax);
+  let s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+ylab+'">';
+  for(let i=0;i<=4;i++){const v=ymax*i/4,y=Y(v);s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="var(--line)"/><text x="'+(L-6)+'" y="'+(y+4)+'" font-size="11" text-anchor="end" fill="var(--muted)">'+(ymax>=10?Math.round(v):v.toFixed(1))+'</text>';}
+  for(let d=0;d<=days;d+=20)s+='<text x="'+X(d)+'" y="'+(H-8)+'" font-size="11" text-anchor="middle" fill="var(--muted)">'+d+'</text>';
+  if(F.lpDepth>0)s+='<rect x="'+X(F.lpDay)+'" y="'+Tp+'" width="'+(X(F.lpDay+3)-X(F.lpDay))+'" height="'+(H-Tp-B)+'" fill="var(--alert)" opacity=".08"/>';
+  series.forEach(se=>{if(!se.v.length)return;s+='<polyline fill="none" stroke="'+se.c+'" stroke-width="'+(se.w||1.8)+'"'+(se.dash?' stroke-dasharray="5 4"':'')+' points="'+se.v.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ')+'"/>';});
+  return s+'</svg>';
+}
+function renderCharts(){
+  if(!st.A)return;
+  const cols=ORDER.map((id,i)=>css('--t'+(i+1)));
+  const ser=[];ORDER.forEach((id,i)=>{const t=st.A.tanks[id];ser.push({c:cols[i],v:t.hist.map(x=>x/t.cap*100)});if(st.B){const u=st.B.tanks[id];ser.push({c:cols[i],v:u.hist.map(x=>x/u.cap*100),dash:true});}});
+  $('#chartStorage').innerHTML=lineChart($('#chartStorage'),ser,110,'Tank storage percent');
+  $('#legStorage').innerHTML=ORDER.map((id,i)=>'<span><i style="background:'+cols[i]+'"></i>'+SHORT[id]+'</span>').join('')+(st.B?'<span>Solid: run A. Dashed: run B.</span>':'')+'<span>Shaded: storm days</span>';
+  $('#storageNote').textContent=st.B?'Percent of each tank’s capacity, both runs.':'Percent of each tank’s capacity.';
+  if(st.B){const gs=ORDER.map((id,i)=>{const a=st.A.tanks[id],b=st.B.tanks[id];const n=Math.min(a.hist.length,b.hist.length);return {c:cols[i],w:2.2,v:a.hist.slice(0,n).map((x,j)=>Math.abs(x/a.cap-b.hist[j]/b.cap)*100)};});
+    const mx=Math.max(5,...gs.flatMap(g=>g.v));
+    $('#chartGap').innerHTML=lineChart($('#chartGap'),gs,Math.ceil(mx/5)*5,'Gap between runs');
+    $('#legGap').innerHTML=ORDER.map((id,i)=>'<span><i style="background:'+cols[i]+'"></i>'+SHORT[id]+'</span>').join('')+'<span>Percentage points</span>';}
+  else{$('#chartGap').innerHTML='<p class="muted" style="padding:30px 0">Tick “Compare with a tiny change” to see the gap between two runs.</p>';$('#legGap').innerHTML='';}
+}
+async function runSweep(){
+  const btn=$('#sweepBtn');btn.disabled=true;btn.textContent='Running…';
+  $('#sweepOut').innerHTML='<p class="muted">The agents are running every season of the sweep. This takes a little while.</p>';
+  try{
+    const r=await api('/api/sweep',{factors,seed:st.seed,ptype:st.pert.type,pday:st.pert.day});
+    const a=r.base.summary;
+    const lab=p=>p.type==='lp'?(p.delta>0?'+':'')+p.delta+'% storm':p.type==='rain'?'+'+p.delta+' mm on day '+p.day:p.type==='inflow'?'+'+p.delta+'% water on day '+p.day:p.type==='delay'?'late message on day '+p.day:p.delta+' day'+(p.delta===1?'':'s')+' later planting';
+    const big=x=>Math.abs(x)>a.harvest*0.08;
+    const names=l=>l.length?l.map(t=>SHORT[t]).join(', '):'None';
+    $('#sweepOut').innerHTML='<table><thead><tr><th>Tiny change</th><th>Harvest vs baseline (t)</th><th>Tail harvest vs baseline (t)</th><th>Flood days</th><th>Bund breaches</th></tr></thead><tbody>'+
+     '<tr><td>None (baseline)</td><td>'+Math.round(a.harvest).toLocaleString()+' t</td><td>'+Math.round(a.tailHarvest).toLocaleString()+' t</td><td>'+a.floodDays+'</td><td>'+names(r.base.breaches)+'</td></tr>'+
+     r.rows.map(x=>'<tr><td>'+lab(x.pert)+'</td><td'+(big(x.dHarvest)?' class="big"':'')+'>'+(x.dHarvest>=0?'+':'')+Math.round(x.dHarvest)+'</td><td'+(big(x.dTail)?' class="big"':'')+'>'+(x.dTail>=0?'+':'')+Math.round(x.dTail)+'</td><td>'+x.floodDays+'</td><td>'+names(x.breaches)+'</td></tr>').join('')+'</tbody></table>';
+  }catch(e){$('#sweepOut').innerHTML='<p class="muted">The sweep did not finish. Check the terminal running run.py for errors, then try again.</p>';}
+  finally{btn.disabled=false;btn.textContent='Run sweep';}
+}
+
+(async function init(){
+  try{META=await api('/api/meta');}catch(e){$('#weather').innerHTML='<span class="storm">Could not reach the agents. Start them with python run.py, then reload this page.</span>';return;}
+  DEFAULTS=META.factors;SCEN=META.scenarios;st.seed=META.seed;factors=Object.assign({},DEFAULTS);
+  buildGroups();buildFactors();buildControls();
+  $('#seed').value=st.seed;$('#speed').value=st.speed;$('#speedLbl').textContent=st.speed+' days/s';
+  applyScenario('E1');poll();
+})();
+})();
+</script>
+</body>
+</html>
